@@ -19,7 +19,9 @@ Money enters as the donor's deposit and, if it is disputed, as the refuter's
 matching stake, and it leaves in exactly three ways: the payee takes the deposit
 plus the forfeited stake, the refuter takes its stake plus the deposit, or the
 grant is void, cancelled, or never decided and every party takes its own money
-back.
+back. A reading that cannot fetch its source reverts, so neither `void` nor any
+attempt-bounded exit may ever become reachable; `refund_stalled` is the bounded
+exit that does not need another successful reading.
 """
 
 import json
@@ -74,6 +76,12 @@ MAX_GRANTS = 500
 # attempt, moves no money, and after this many attempts anyone may void the grant
 # and hand every party its own money back.
 MAX_ATTEMPTS = 3
+# A reading that cannot fetch its source reverts before the code that books the
+# attempt runs, so an unreachable source, or consensus that keeps failing, never
+# advances `MAX_ATTEMPTS` and every stake stays locked. This exit is bounded by
+# the clock instead: once a grant has sat this long past the last reading that
+# completed, anyone may hand every party its own money back.
+MAX_STALL_SECONDS = 2 * 86400
 
 BLOCKED_HOST_SUFFIXES = (".local", ".internal", ".localhost", ".nip.io", ".sslip.io")
 BLOCKED_HOST_KEYWORDS = ("localhost", "metadata.google", "127.", "0.0.0.0", "169.254.")
@@ -103,6 +111,7 @@ class Grant:
     reference: str
     created_ts: u256
     resolved_ts: u256
+    stall_deadline: u256
 
 
 def _now_ts() -> int:
@@ -425,6 +434,7 @@ def _grant_to_dict(grant) -> dict:
         "reference": grant.reference,
         "created_ts": int(grant.created_ts),
         "resolved_ts": int(grant.resolved_ts),
+        "stall_deadline": int(grant.stall_deadline),
     }
 
 
@@ -690,6 +700,7 @@ Rules:
             reference=ref,
             created_ts=u256(now),
             resolved_ts=u256(0),
+            stall_deadline=u256(now + MAX_STALL_SECONDS),
         )
         self.grant_ids.append(grant_id)
         self.grant_count += 1
@@ -778,6 +789,9 @@ Rules:
                 raise gl.vm.UserError(ERROR_LLM + ":malformed_reading")
 
         grant.attempts += 1
+        # A reading is the last thing that moved the grant, so the stall clock
+        # runs from it: a grant that then goes quiet can still be refunded.
+        grant.stall_deadline = u256(_now_ts() + MAX_STALL_SECONDS)
         grant.supports = supports
         grant.contradicts = contradicts
         quotes = reading.get("quotes") or []
@@ -830,6 +844,41 @@ Rules:
         self.settled_count += 1
 
         self._payout(winner, pot)
+
+    @gl.public.write
+    def refund_stalled(self, grant_id: str) -> None:
+        """Return each party its own money when no reading ever completed.
+
+        Reachable once a grant has sat past its stall deadline with no reading at
+        all. A reading that cannot fetch its source reverts, so no attempt is
+        recorded and `void` — which needs three attempts — may never become
+        reachable. This exit is bounded by the clock instead, and it always pays
+        each party its own money back, so it can never take custody of a stake.
+        """
+        if grant_id not in self.grants:
+            raise gl.vm.UserError(ERROR_EXPECTED + ":unknown_grant")
+
+        grant = self.grants[grant_id]
+        if grant.status != GRANT_OPEN:
+            raise gl.vm.UserError(ERROR_EXPECTED + ":grant_closed")
+        if _now_ts() < int(grant.stall_deadline):
+            raise gl.vm.UserError(ERROR_EXPECTED + ":not_stalled")
+
+        donor = grant.donor
+        deposit = int(grant.deposit)
+        refuter = grant.refuter
+        refute_stake = int(grant.refute_stake)
+        disputed = bool(grant.disputed)
+
+        grant.status = GRANT_VOID
+        grant.resolved_ts = u256(_now_ts())
+        grant.reading_reason = "no reading ever completed on this grant"
+        self.grants[grant_id] = grant
+        self.void_count += 1
+
+        self._payout(donor, deposit)
+        if disputed:
+            self._payout(refuter, refute_stake)
 
     @gl.public.write
     def void(self, grant_id: str) -> None:
@@ -993,6 +1042,7 @@ Rules:
             "max_page_chars": MAX_PAGE_CHARS,
             "min_quote_chars": MIN_QUOTE_CHARS,
             "max_attempts": MAX_ATTEMPTS,
+            "max_stall_seconds": MAX_STALL_SECONDS,
             "max_grants": MAX_GRANTS,
             "answers": list(ANSWERS),
             "decisions": list(DECISIONS),

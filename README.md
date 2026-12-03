@@ -118,6 +118,11 @@ refuter's matching stake, and it leaves in exactly three ways.
   it. A denial nobody disputed sends the deposit back to the donor.
 - **Every exit is whole.** `cancel` returns the donor's deposit, and `void`
   returns the deposit and the dispute stake to their own parties.
+- **`refund_stalled` is the exit that needs no reading.** A reading that cannot
+  fetch its source reverts, so no attempt is booked and `void`, which needs three
+  attempts, may never become reachable. Once a grant has sat `MAX_STALL_SECONDS`
+  past the last reading that completed, anyone may refund it: each party takes its
+  own money back, and a grant nobody could read is never held hostage.
 - **The ledger is updated first and the transfer last**, so a failed transfer
   rolls both back together. Before paying out, the contract checks both the ledger
   and the real balance.
@@ -135,6 +140,7 @@ Invariant: `total_in == total_out + locked_total`, credits included.
 | `attest(grant_id)` | anyone | read every source once and count the quorum |
 | `settle(grant_id)` | anyone | pay the pot to whoever the quorum decided for |
 | `void(grant_id)` | anyone | make every party whole when no quorum was reached |
+| `refund_stalled(grant_id)` | anyone, after the stall | make every party whole when no reading ever completed |
 | `cancel(grant_id)` | the donor | take back a grant before it is read |
 | `withdraw_credit()` | anyone with a credit | take back money from a refused call |
 
@@ -158,7 +164,7 @@ Invariant: `total_in == total_out + locked_total`, credits included.
 | Moving the goalposts | The statement, the sources and the payee are written once by `open_grant` and never edited. |
 | A dispute that re-reads the sources or re-aims the question | `dispute` fetches nothing and names nothing; it only raises the bar by one, and it is refused when no wider quorum is available. |
 | A leader picking the evidence the money follows | The bits are the only fields compared, and the quotes are descriptive — no later call reads them as a decision. |
-| Funds locked forever | `cancel` (by the donor), `void` (by anyone after the attempts), `settle` (by anyone after a decision), and `withdraw_credit` (for a refused call) are all exits. |
+| Funds locked forever | `cancel` (by the donor), `void` (by anyone after the attempts), `settle` (by anyone after a decision), and `withdraw_credit` (for a refused call) are all exits. A reading that fails reverts and books no attempt, so `void` may never be earned: `refund_stalled` is the exit bounded by `MAX_STALL_SECONDS`, and it needs no further reading. |
 | Any account moving somebody else's money | Payouts go to the stored parties — the payee, the refuter, or the donor — and `cancel` is refused for anyone else. |
 | A model answering in prose | The answer is read as whole words; a negated or ambiguous answer is unread rather than guessed. |
 | SSRF through a source | `https` only, no IP literal, no single-label host, no metadata aliases, alphabetic TLD. |
@@ -181,7 +187,7 @@ Residual risks, stated plainly:
 
 | Suite | What it covers | Run |
 |---|---|---|
-| **Direct** | opening, every refusal, the quorum, the per-source grounding, the wider bar after a dispute, the denial, the void and the ledger invariant | `pytest tests/direct -v` |
+| **Direct** | opening, every refusal, the quorum, the per-source grounding, the wider bar after a dispute, the denial, the void, the clock-bounded refund after an incomplete reading, and the ledger invariant | `pytest tests/direct -v` |
 | **Studio** | the deployed register: a real grant, a live quorum of three sources, a dispute that raises the bar, a grant nobody could read that is voided, and the settlement, with the payout checked twice — the ledger moves and the contract's real balance falls | `pytest tests/integration -v -s` |
 | **End to end** | the money paths without a model: a deposit below the floor, the credit taken back, a duplicate reference, a self-payee, a stake that does not match, a dispute with no wider bar, a stranger cancelling, and an unearned settle or void | `pytest tests/e2e -v -s` |
 

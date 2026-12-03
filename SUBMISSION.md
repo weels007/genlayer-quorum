@@ -14,6 +14,11 @@ raises the bar** — the quorum that settles the grant is one page wider — ins
 of re-reading the pages or re-aiming the question. Nothing is ever re-chosen: the
 statement, the sources and the payee are frozen at `open_grant`.
 
+A reading that cannot fetch a source reverts, so no attempt is booked and `void`,
+which needs three attempts, may never become reachable. `refund_stalled` is the exit
+bounded by the clock instead: after `MAX_STALL_SECONDS` with no completed reading,
+anyone may hand every party its own money back.
+
 The whole decision is two bit strings, one bit per source. The quotes are stored
 so a reader can check what each page said, and no later call reads them as a
 decision.
@@ -35,7 +40,7 @@ and fails if the contract has drifted from the recorded address.
 
 | Suite | Proves |
 |---|---|
-| **Direct**, in memory | opening, every refusal as a credit, the quorum, the per-source grounding, the wider bar after a dispute, the denial, the void, the cancel, the validator's agreement on the bits, and the ledger invariant |
+| **Direct**, in memory | opening, every refusal as a credit, the quorum, the per-source grounding, the wider bar after a dispute, the denial, the void, the clock-bounded refund after an incomplete reading, the cancel, the validator's agreement on the bits, and the ledger invariant |
 | **Studio**, live | a real grant with three sources, a quorum that releases it, a dispute that raises the bar, a grant nobody could read that is voided, the settlement, and the views agreeing with the ledger. The payout is checked twice: the ledger moves, and the contract's real balance falls |
 | **Money paths**, live | a deposit below the floor as a credit and the credit withdrawn, a duplicate reference, a self-payee, a stake that does not match, a dispute with no wider bar, a stranger cancelling, and an unearned settle or void |
 | **Lint** | `genvm-lint check contracts/Quorum.py` |

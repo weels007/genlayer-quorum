@@ -426,3 +426,87 @@ def test_an_unknown_grant_is_never_read(direct_vm, direct_deploy, direct_owner):
     direct_vm.sender = direct_owner
     with direct_vm.expect_revert("[EXPECTED]:unknown_grant"):
         contract.attest("qu-404")
+
+
+
+def test_a_disputed_grant_is_refunded_when_no_reading_completes(
+    direct_vm, direct_deploy, direct_alice, direct_bob, direct_owner
+):
+    """Every attest failing reverts, so `void` never becomes reachable.
+
+    A source that cannot be fetched rolls the attempt back with it, so nothing
+    ever reaches `MAX_ATTEMPTS` and the stakes would stay locked. The clock is
+    the exit that needs no reading at all.
+    """
+    direct_vm.warp("2025-01-01T00:00:00Z")
+    contract = _deployed(direct_deploy)
+    grant_id = _opened(
+        direct_vm, contract, direct_alice, direct_bob, [SUPPORTS_URL, CONTRA_URL]
+    )
+    _disputed(direct_vm, contract, direct_bob, grant_id)
+
+    assert contract.get_grant(grant_id)["attempts"] == 0
+
+    direct_vm.sender = direct_owner
+    with direct_vm.expect_revert("[EXPECTED]:not_stalled"):
+        contract.refund_stalled(grant_id)
+
+    assert contract.get_grant(grant_id)["status"] == "OPEN"
+
+    direct_vm.warp("2025-01-04T00:00:00Z")
+    contract.refund_stalled(grant_id)
+
+    record = contract.get_grant(grant_id)
+    assert record["status"] == "VOID"
+    assert record["attempts"] == 0, "no reading completed and none was needed"
+
+    ledger = contract.get_ledger()
+    assert ledger["total_out"] == DEPOSIT + DEPOSIT
+    assert ledger["locked_total"] == 0
+    assert ledger["total_in"] == ledger["total_out"] + ledger["locked_total"]
+    assert contract.get_summary()["void"] == 1
+
+
+def test_a_grant_with_one_undecided_reading_is_refunded_after_the_stall(
+    direct_vm, direct_deploy, direct_alice, direct_bob, direct_owner
+):
+    """The reading that completed stays recorded, and its stake still comes back."""
+    direct_vm.warp("2025-01-01T00:00:00Z")
+    contract = _deployed(direct_deploy)
+    grant_id = _opened(
+        direct_vm,
+        contract,
+        direct_alice,
+        direct_bob,
+        [SUPPORTS_URL, CONTRA_URL, THIRD_URL],
+    )
+    _disputed(direct_vm, contract, direct_bob, grant_id)
+
+    _mock_three(
+        direct_vm,
+        ("SILENT", ""),
+        ("SILENT", ""),
+        ("SILENT", ""),
+    )
+    direct_vm.sender = direct_owner
+    assert contract.attest(grant_id) == ""
+
+    record = contract.get_grant(grant_id)
+    assert record["status"] == "OPEN"
+    assert record["attempts"] == 1
+
+    direct_vm.warp("2025-01-01T00:00:01Z")
+    with direct_vm.expect_revert("[EXPECTED]:not_stalled"):
+        contract.refund_stalled(grant_id)
+
+    direct_vm.warp("2025-01-04T00:00:00Z")
+    contract.refund_stalled(grant_id)
+
+    record = contract.get_grant(grant_id)
+    assert record["status"] == "VOID"
+    assert record["attempts"] == 1, "the reading that completed stays recorded"
+
+    ledger = contract.get_ledger()
+    assert ledger["total_out"] == DEPOSIT + DEPOSIT
+    assert ledger["locked_total"] == 0
+    assert ledger["total_in"] == ledger["total_out"] + ledger["locked_total"]
