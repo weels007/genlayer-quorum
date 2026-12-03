@@ -1,8 +1,8 @@
 {
   "contract": "Quorum",
   "network": "GenLayer Studio (61999)",
-  "address": "0xb9e7E00C0D2FC3556Fc02d11195D0497c6c319aE",
-  "revision": "87d222f32172",
-  "explorer": "https://explorer-studio.genlayer.com/address/0xb9e7E00C0D2FC3556Fc02d11195D0497c6c319aE",
+  "address": "0xC5C52aF0DFeC1A45131A02a17999e5a14006dc28",
+  "revision": "f20bea268fad",
+  "explorer": "https://explorer-studio.genlayer.com/address/0xC5C52aF0DFeC1A45131A02a17999e5a14006dc28",
   "min_deposit": 200
 }
