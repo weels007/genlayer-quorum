@@ -28,8 +28,8 @@ decision.
 | | |
 |---|---|
 | Network | GenLayer Studio — chainId `61999` (`0xf22f`) |
-| Contract | [`0xb9e7E00C0D2FC3556Fc02d11195D0497c6c319aE`](https://explorer-studio.genlayer.com/address/0xb9e7E00C0D2FC3556Fc02d11195D0497c6c319aE) |
-| Source revision | `87d222f32172` — the first twelve characters of the SHA-256 of `contracts/Quorum.py` |
+| Contract | [`0xC5C52aF0DFeC1A45131A02a17999e5a14006dc28`](https://explorer-studio.genlayer.com/address/0xC5C52aF0DFeC1A45131A02a17999e5a14006dc28) |
+| Source revision | `f20bea268fad` — the first twelve characters of the SHA-256 of `contracts/Quorum.py` |
 | Owner | none: no pause, no setter, no upgrade path |
 | Money | test GEN only |
 

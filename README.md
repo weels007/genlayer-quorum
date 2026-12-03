@@ -52,7 +52,8 @@ deploys the register once, writes the file, and commits it back to `main`.
 
 | | |
 |---|---|
-| **Contract** | [`0xb9e7E00C0D2FC3556Fc02d11195D0497c6c319aE`](https://explorer-studio.genlayer.com/address/0xb9e7E00C0D2FC3556Fc02d11195D0497c6c319aE) |
+| **Contract** | [`0xC5C52aF0DFeC1A45131A02a17999e5a14006dc28`](https://explorer-studio.genlayer.com/address/0xC5C52aF0DFeC1A45131A02a17999e5a14006dc28) |
+| **Source revision** | `f20bea268fad` — the first twelve characters of the SHA-256 of `contracts/Quorum.py` |
 | **Network** | GenLayer Studio — chainId `61999` (`0xf22f`), test GEN only |
 | **Evidence** | [Actions](https://github.com/weels007/genlayer-quorum/actions) — direct, Studio, money paths, every deployment |
 
