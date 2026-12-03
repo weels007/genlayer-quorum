@@ -441,10 +441,15 @@ def test_a_disputed_grant_is_refunded_when_no_reading_completes(
     direct_vm.warp("2025-01-01T00:00:00Z")
     contract = _deployed(direct_deploy)
     grant_id = _opened(
-        direct_vm, contract, direct_alice, direct_bob, [SUPPORTS_URL, CONTRA_URL]
+        direct_vm,
+        contract,
+        direct_alice,
+        direct_bob,
+        [SUPPORTS_URL, CONTRA_URL, THIRD_URL],
     )
     _disputed(direct_vm, contract, direct_bob, grant_id)
 
+    assert contract.get_grant(grant_id)["disputed"] is True
     assert contract.get_grant(grant_id)["attempts"] == 0
 
     direct_vm.sender = direct_owner
