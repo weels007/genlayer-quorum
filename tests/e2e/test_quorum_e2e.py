@@ -127,6 +127,13 @@ def _definite_rollback(result) -> bool:
     return isinstance(leader, dict) and leader.get("execution_result") == "ERROR"
 
 
+def _undecided(result) -> bool:
+    """True when the network never decided the call, so it wrote nothing at all."""
+    if not isinstance(result, dict):
+        return True
+    return result.get("status_name") not in ("ACCEPTED", "FINALIZED")
+
+
 def _fees(client, factor: int):
     """The quoted fee distribution with the deposit multiplied, or None."""
     try:
@@ -156,9 +163,16 @@ def _attempt(client, account, contract, method, args=None, value=0):
                 account=account,
                 fees=fees,
             )
-            return client.wait_for_transaction_receipt(
+            receipt = client.wait_for_transaction_receipt(
                 tx_hash, retries=POLL_RETRIES, interval=POLL_INTERVAL
             )
+            if _undecided(receipt) and attempt < SEND_ATTEMPTS - 1:
+                # The network decided nothing, so nothing was written: the call is
+                # sent again rather than read as a refusal or a success.
+                print(f"  {method}: the call reached no decision, sending it again")
+                time.sleep(RETRY_PAUSE)
+                continue
+            return receipt
         except Exception as error:
             last = error
             if "reverted" not in str(error).lower() or attempt == SEND_ATTEMPTS - 1:
@@ -222,6 +236,22 @@ def _credit(client, contract, who):
     return int(_read(client, contract, "get_credit", [who.address]))
 
 
+def _credit_reaches(client, contract, who, expected, attempts=6, step=5):
+    """Read a credit until it reaches `expected`, and return the last value read.
+
+    A read straight after a decided receipt can still be answered by a replica that
+    has not caught up with it, so a credit that just landed is polled before it is
+    believed — and one that never landed is still reported as short.
+    """
+    last = _credit(client, contract, who)
+    for _ in range(attempts):
+        if last >= expected:
+            return last
+        time.sleep(step)
+        last = _credit(client, contract, who)
+    return last
+
+
 def _invariant_holds(client, contract) -> bool:
     ledger = _ledger(client, contract)
     return int(ledger["total_in"]) == int(ledger["total_out"]) + int(
@@ -280,7 +310,9 @@ def test_02_a_deposit_below_the_floor_is_a_credit(client, account, contract):
     if _definite_rollback(result):
         # A zero-value call reverts; a call with value attached becomes a credit.
         pytest.skip("the network reverted the send instead of booking a credit")
-    assert _credit(client, contract, account) == credit_before + (DEPOSIT - 1)
+    assert _credit_reaches(client, contract, account, credit_before + (DEPOSIT - 1)) == (
+        credit_before + (DEPOSIT - 1)
+    )
 
     # The credit is an exit, not a balance: the money comes back to its sender.
     withdrawn = _attempt(client, account, contract, "withdraw_credit")
@@ -310,7 +342,9 @@ def test_03_a_duplicate_reference_is_a_credit(client, account, contract):
     assert len(_grant_ids(client, contract)) == before, (
         "a duplicate reference opened a second grant: " f"{result}"
     )
-    assert _credit(client, contract, account) == credit_before + DEPOSIT
+    assert _credit_reaches(client, contract, account, credit_before + DEPOSIT) == (
+        credit_before + DEPOSIT
+    )
 
 
 def test_04_a_payee_is_never_the_donor(client, account, contract):
@@ -332,7 +366,9 @@ def test_04_a_payee_is_never_the_donor(client, account, contract):
     assert len(_grant_ids(client, contract)) == before, (
         "the donor paid itself: " f"{result}"
     )
-    assert _credit(client, contract, account) == credit_before + DEPOSIT
+    assert _credit_reaches(client, contract, account, credit_before + DEPOSIT) == (
+        credit_before + DEPOSIT
+    )
 
 
 def test_05_a_bad_grant_is_a_credit(client, account, contract):
@@ -361,7 +397,9 @@ def test_06_a_dispute_needs_a_stricter_bar(client, account, contract):
     if _definite_rollback(result):
         pytest.skip("the network reverted the send instead of booking a credit")
 
-    assert _credit(client, contract, account) == credit_before + DEPOSIT, (
+    assert _credit_reaches(client, contract, account, credit_before + DEPOSIT) == (
+        credit_before + DEPOSIT
+    ), (
         "a grant with no wider quorum to raise was disputed: "
         f"{_grant(client, contract, grant_id)}"
     )
@@ -382,7 +420,9 @@ def test_07_a_dispute_needs_the_matching_stake(client, account, opponent, contra
         if _definite_rollback(result):
             pytest.skip("the network reverted the send instead of booking a credit")
 
-    assert _credit(client, contract, opponent) == credit_before + 2 * DEPOSIT
+    assert _credit_reaches(client, contract, opponent, credit_before + 2 * DEPOSIT) == (
+        credit_before + 2 * DEPOSIT
+    )
     assert _grant(client, contract, grant_id)["disputed"] is False
 
 
@@ -394,7 +434,9 @@ def test_08_the_donor_cannot_dispute_its_own_grant(client, account, contract):
     if _definite_rollback(result):
         pytest.skip("the network reverted the send instead of booking a credit")
 
-    assert _credit(client, contract, account) == credit_before + DEPOSIT
+    assert _credit_reaches(client, contract, account, credit_before + DEPOSIT) == (
+        credit_before + DEPOSIT
+    )
     assert _grant(client, contract, grant_id)["disputed"] is False
 
 
@@ -447,7 +489,9 @@ def test_12_an_unknown_grant_dispute_is_a_credit(client, account, contract):
     # A refused dispute is a credit, so the call returns instead of succeeding.
     if _definite_rollback(result):
         pytest.skip("the network reverted the send instead of booking a credit")
-    assert _credit(client, contract, account) == credit_before + DEPOSIT
+    assert _credit_reaches(client, contract, account, credit_before + DEPOSIT) == (
+        credit_before + DEPOSIT
+    )
 
 
 def test_13_the_ledger_stays_balanced(client, contract):
