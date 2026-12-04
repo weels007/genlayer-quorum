@@ -34,7 +34,10 @@ jobs:
     name: Studio-mode tests
     if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # The suite takes about sixteen minutes on a quiet Studio and returned 503s
+    # for a whole run once, which drove it past an hour. A cancelled job is not
+    # evidence, so it is given the headroom a degraded network needs.
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
