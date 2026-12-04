@@ -295,6 +295,7 @@ def test_01_the_register_is_live(client, contract):
 def test_02_a_deposit_below_the_floor_is_a_credit(client, account, contract):
     before = len(_grant_ids(client, contract))
     credit_before = _credit(client, contract, account)
+    ledger_before = _ledger(client, contract)
 
     result = _attempt(
         client,
@@ -314,10 +315,26 @@ def test_02_a_deposit_below_the_floor_is_a_credit(client, account, contract):
         credit_before + (DEPOSIT - 1)
     )
 
-    # The credit is an exit, not a balance: the money comes back to its sender.
+    # The credit is an exit, not a balance: `withdraw_credit` pays the whole
+    # credit this account owns, which includes anything an earlier run left
+    # behind, so the credit goes to zero and the ledger moves by all of it.
     withdrawn = _attempt(client, account, contract, "withdraw_credit")
-    assert _credit(client, contract, account) == credit_before, (
+    assert _credit(client, contract, account) == 0, (
         "withdraw_credit left the credit in place: " f"{withdrawn}"
+    )
+
+    ledger_after = _ledger(client, contract)
+    expected = credit_before + (DEPOSIT - 1)
+    moved = int(ledger_after["total_out"]) - int(ledger_before["total_out"])
+    for _ in range(6):
+        if moved == expected:
+            break
+        time.sleep(5)
+        moved = int(_ledger(client, contract)["total_out"]) - int(
+            ledger_before["total_out"]
+        )
+    assert moved == expected, (
+        "the credit left as " f"{moved}, expected {expected}"
     )
 
 
