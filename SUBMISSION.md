@@ -52,6 +52,18 @@ deployed address. The evidence is the
 The live suites sign with throwaway Studio accounts that live in Actions secrets —
 one donor and one stranger — so no key material is committed.
 
+## The review, point by point
+
+| Asked for | Where it is proven |
+|---|---|
+| A refund path for grants whose sources become unavailable or cannot reach consensus, bounded so each party gets its own money back without another successful reading | `tests/direct/test_readings.py::test_every_reading_failing_still_refunds_a_disputed_grant` — every source is empty, three `attest` calls revert and book no attempt, `void` cannot be earned, and after `MAX_STALL_SECONDS` the deposit and the dispute stake go back to their own parties; `::test_every_later_reading_failing_still_refunds_the_grant` — the one reading that completed stays recorded (attempts stay 1, not 0) and the donor still gets its deposit back |
+| Recovery demonstrated for a disputed grant, and for a grant with a prior undecided reading | the same two tests: the first grant is disputed with a matching deposit before the failed readings, the second keeps its completed undecided reading on the record when the clock refunds it |
+
+Both run in memory because the exit is bounded by `MAX_STALL_SECONDS` of chain
+time, and because a live run cannot be made to fail every `attest` on demand. The
+deployed register proves the neighbouring paths: a grant nobody could read that
+books three attempts and is then voided, and the settlement.
+
 ## Limits, stated plainly
 
 - **A quorum is a majority, not a proof.** A page that backs a statement for the

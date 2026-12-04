@@ -188,7 +188,7 @@ Residual risks, stated plainly:
 
 | Suite | What it covers | Run |
 |---|---|---|
-| **Direct** | opening, every refusal, the quorum, the per-source grounding, the wider bar after a dispute, the denial, the void, the clock-bounded refund after an incomplete reading, and the ledger invariant | `pytest tests/direct -v` |
+| **Direct** | opening, every refusal, the quorum, the per-source grounding, the wider bar after a dispute, the denial, the void, the clock-bounded refund after an incomplete reading and after a reading that fails, and the ledger invariant | `pytest tests/direct -v` |
 | **Studio** | the deployed register: a real grant, a live quorum of three sources, a dispute that raises the bar, a grant nobody could read that is voided, and the settlement, with the payout checked twice — the ledger moves and the contract's real balance falls | `pytest tests/integration -v -s` |
 | **End to end** | the money paths without a model: a deposit below the floor, the credit taken back, a duplicate reference, a self-payee, a stake that does not match, a dispute with no wider bar, a stranger cancelling, and an unearned settle or void | `pytest tests/e2e -v -s` |
 

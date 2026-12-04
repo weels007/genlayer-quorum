@@ -515,3 +515,97 @@ def test_a_grant_with_one_undecided_reading_is_refunded_after_the_stall(
     assert ledger["total_out"] == DEPOSIT + DEPOSIT
     assert ledger["locked_total"] == 0
     assert ledger["total_in"] == ledger["total_out"] + ledger["locked_total"]
+
+
+def test_every_reading_failing_still_refunds_a_disputed_grant(
+    direct_vm, direct_deploy, direct_alice, direct_bob, direct_owner
+):
+    """A disputed grant whose every reading fails to fetch a source.
+
+    Each failing reading reverts, so no attempt is booked, `void` needs three and
+    may never arrive, and the deposit and the dispute stake would stay locked.
+    The clock is the exit that needs no reading, and each party takes its own.
+    """
+    direct_vm.warp("2025-01-01T00:00:00Z")
+    contract = _deployed(direct_deploy)
+    grant_id = _opened(
+        direct_vm,
+        contract,
+        direct_alice,
+        direct_bob,
+        [SUPPORTS_URL, CONTRA_URL, THIRD_URL],
+    )
+    _disputed(direct_vm, contract, direct_bob, grant_id)
+
+    # Every source is empty, so the first fetch already reverts the reading.
+    direct_vm.mock_web(r".*source\.example\.com.*", {"status": 200, "body": ""})
+
+    direct_vm.sender = direct_owner
+    for _ in range(3):
+        with direct_vm.expect_revert("[EXTERNAL]:empty_source_page"):
+            contract.attest(grant_id)
+
+    record = contract.get_grant(grant_id)
+    assert record["status"] == "OPEN"
+    assert record["attempts"] == 0, "a reading that failed must book no attempt"
+
+    direct_vm.warp("2025-01-04T00:00:00Z")
+    contract.refund_stalled(grant_id)
+
+    record = contract.get_grant(grant_id)
+    assert record["status"] == "VOID"
+    assert record["attempts"] == 0, "no reading completed and none was needed"
+
+    ledger = contract.get_ledger()
+    assert ledger["total_out"] == DEPOSIT + DEPOSIT
+    assert ledger["locked_total"] == 0
+    assert ledger["total_in"] == ledger["total_out"] + ledger["locked_total"]
+
+
+def test_every_later_reading_failing_still_refunds_the_grant(
+    direct_vm, direct_deploy, direct_alice, direct_bob, direct_owner
+):
+    """The one reading that completed stays recorded, and the clock still returns
+    the donor's own deposit once every later reading fails."""
+    direct_vm.warp("2025-01-01T00:00:00Z")
+    contract = _deployed(direct_deploy)
+    grant_id = _opened(
+        direct_vm,
+        contract,
+        direct_alice,
+        direct_bob,
+        [SUPPORTS_URL, CONTRA_URL, THIRD_URL],
+    )
+
+    _mock_three(
+        direct_vm,
+        ("SILENT", ""),
+        ("SILENT", ""),
+        ("SILENT", ""),
+    )
+    direct_vm.sender = direct_owner
+    assert contract.attest(grant_id) == ""
+    assert contract.get_grant(grant_id)["attempts"] == 1
+
+    direct_vm.clear_mocks()
+    direct_vm.mock_web(r".*source\.example\.com.*", {"status": 200, "body": ""})
+
+    for _ in range(2):
+        with direct_vm.expect_revert("[EXTERNAL]:empty_source_page"):
+            contract.attest(grant_id)
+
+    record = contract.get_grant(grant_id)
+    assert record["status"] == "OPEN"
+    assert record["attempts"] == 1, "a reading that failed must book no attempt"
+
+    direct_vm.warp("2025-01-04T00:00:00Z")
+    contract.refund_stalled(grant_id)
+
+    record = contract.get_grant(grant_id)
+    assert record["status"] == "VOID"
+    assert record["attempts"] == 1, "the reading that completed stays recorded"
+
+    ledger = contract.get_ledger()
+    assert ledger["total_out"] == DEPOSIT
+    assert ledger["locked_total"] == 0
+    assert ledger["total_in"] == ledger["total_out"] + ledger["locked_total"]
